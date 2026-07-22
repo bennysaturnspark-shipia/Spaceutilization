@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shipia - Warehouse Space Utilization Visualizer</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @keyframes pulse-border {
+      0%, 100% { border-color: rgba(147, 51, 234, 1); box-shadow: 0 0 0 2px rgba(147, 51, 234, 0.4); }
+      50% { border-color: rgba(147, 51, 234, 0.6); box-shadow: 0 0 0 6px rgba(147, 51, 234, 0.2); }
+    }
+    .pulse-glow {
+      animation: pulse-border 2s infinite ease-in-out;
+    }
+    /* Custom scrollbar styling for compact lists */
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-800 flex flex-col font-sans">
+
+  <!-- Top Navigation Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-50 px-6 py-4 shadow-sm">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-4">
+      <div class="flex items-center gap-3">
+        <div class="bg-slate-900 p-2 rounded-lg flex items-center justify-center shadow-lg border border-slate-800">
+          <svg class="h-8 w-8 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16 18l6-3V3l-6 3-6-3-6 3v12l6 3 6-3z"></path>
+            <path d="M12 22V12"></path>
+            <path d="M12 12L6 9M12 12l6-3"></path>
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="text-xl font-black tracking-wider text-slate-900">Shipia</span>
+            <span class="bg-indigo-50 text-indigo-700 text-xs px-2 py-0.5 rounded-full font-semibold border border-indigo-100">Warehouse SaaS</span>
+          </div>
+          <h1 class="text-xs text-slate-500 font-medium">Multi-Level Space Utilization Mapping Matrix (2D Visualizer)</h1>
+        </div>
+      </div>
+
+      <!-- Quick Stats Summary for Active Floor -->
+      <div class="flex items-center gap-4 text-sm flex-wrap justify-center">
+        <div class="bg-slate-50 px-3 py-1.5 rounded-md border border-slate-100">
+          <span class="text-xs text-slate-400 block font-semibold uppercase" id="header-level-title">Level 1 Util</span>
+          <span class="text-base font-bold text-indigo-600" id="header-level-util">0%</span>
+        </div>
+        <div class="bg-slate-50 px-3 py-1.5 rounded-md border border-slate-100">
+          <span class="text-xs text-slate-400 block font-semibold uppercase">Items Stored</span>
+          <span class="text-base font-bold text-slate-800" id="header-level-items">0 units</span>
+        </div>
+        <button 
+          id="btn-regenerate"
+          class="bg-white text-slate-700 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 px-4 py-2 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 shadow-sm"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 1121.21 15H15M9 9H4v5" />
+          </svg>
+          Regenerate All Levels
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+    
+    <!-- LEFT COLUMN: Legend, Visualizer Map, Elevator Selector (Col span: 8) -->
+    <section class="lg:col-span-8 flex flex-col gap-6">
+      
+      <!-- Legend and Utilization Filter Breakdown -->
+      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+        <h2 class="text-sm font-bold text-slate-900 mb-4 flex items-center gap-2">
+          <span class="w-2.5 h-2.5 bg-indigo-600 rounded-full"></span>
+          Color-coded Space Utilization Rules (100-Bin Matrix)
+        </h2>
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3" id="legend-filters-container">
+          <!-- Dynamically populated legend cards -->
+        </div>
+        <div id="active-filter-banner" class="mt-3 hidden justify-between items-center bg-indigo-50/50 px-3 py-1.5 rounded-lg border border-indigo-100">
+          <span class="text-xs text-indigo-700 font-semibold" id="active-filter-text">Active Filter: Showing only empty bins.</span>
+          <button id="btn-clear-filter" class="text-xs text-indigo-600 hover:text-indigo-800 font-bold underline">
+            Clear filter
+          </button>
+        </div>
+      </div>
+
+      <!-- Interactive Live 2D Visualizer Map with Elevator Selector -->
+      <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex-1 flex flex-col min-h-[580px]">
+        
+        <!-- Filter Tools Toolbar -->
+        <div class="flex flex-col sm:flex-row gap-3 mb-6 items-center justify-between">
+          <div>
+            <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+              <span>2D Layout Plan</span>
+              <span class="text-xs bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-md font-bold" id="layout-level-badge">Level 1</span>
+            </h3>
+            <p class="text-xs text-slate-400">Rows A to J, Columns 01 to 10. Bins operate independently per floor level.</p>
+          </div>
+          
+          <div class="flex items-center gap-2 w-full sm:w-auto">
+            <div class="relative flex-1 sm:flex-none">
+              <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                </svg>
+              </span>
+              <input
+                type="text"
+                id="search-input"
+                placeholder="Search active floor bins/SKUs..."
+                class="pl-9 pr-8 py-2 w-full sm:w-64 border border-slate-200 rounded-xl text-xs focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all"
+              />
+              <button id="btn-clear-search" class="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-600 hidden">
+                &times;
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Matrix & Floor Selector Layout Container -->
+        <div class="flex-1 flex gap-6 border border-slate-150 rounded-2xl bg-slate-50 p-4 overflow-hidden">
+          
+          <!-- VERTICAL FLOOR SELECTOR COLUMN -->
+          <div class="flex flex-col justify-between items-center border-r border-slate-200 pr-4">
+            <div class="text-[10px] font-black text-slate-400 uppercase tracking-wider text-center mb-2 flex flex-col items-center gap-1">
+              <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l4-4 4 4m0 6l-4 4-4-4" />
+              </svg>
+              <span>Floor</span>
+            </div>
+            
+            <!-- Elevator Buttons Container -->
+            <div class="flex-1 flex flex-col justify-around gap-2 w-16" id="elevator-container">
+              <!-- Elevator floor buttons generated dynamically -->
+            </div>
+            <div class="mt-2 text-[8px] font-bold text-slate-400 text-center uppercase">
+              Elevator
+            </div>
+          </div>
+
+          <!-- 100 BINS MATRIX VISUALIZER -->
+          <div class="flex-1 flex flex-col justify-center items-center overflow-auto">
+            <div class="w-full max-w-[560px] select-none" id="matrix-grid-container">
+              <!-- Matrix grid generated dynamically -->
+            </div>
+
+            <div class="text-center mt-4 text-[11px] text-slate-400 bg-white py-2 px-4 rounded-xl border border-slate-200 max-w-sm">
+              💡 Tip: Click on any elevator floor level index (1-5) on the left to swap levels instantly. Bins and configurations are independent.
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN: Inspector Sidebar & Forms (Col span: 4) -->
+    <section class="lg:col-span-4 flex flex-col gap-6">
+
+      <!-- SECTION 1: Selected Bin Inspector & Action Hub -->
+      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col">
+        <div class="flex justify-between items-center border-b border-slate-100 pb-3 mb-4">
+          <div class="flex items-center gap-2">
+            <span class="text-xs bg-indigo-600 text-white px-2 py-0.5 rounded-md font-extrabold uppercase">Inspector</span>
+            <span class="text-lg font-black text-slate-900" id="inspector-bin-title">Bin L1-A-01</span>
+          </div>
+          <span class="text-xs px-2.5 py-1 rounded-full font-bold border" id="inspector-badge">
+            Empty
+          </span>
+        </div>
+
+        <!-- Progress Bar Visual -->
+        <div class="mb-4 bg-slate-50 p-3 rounded-xl border border-slate-100">
+          <div class="flex justify-between text-xs text-slate-500 font-bold mb-1.5">
+            <span>Capacity Utilized</span>
+            <span class="text-slate-800" id="inspector-capacity-text">
+              0 / 100 m³ (0%)
+            </span>
+          </div>
+          <div class="w-full bg-slate-200 rounded-full h-3.5 overflow-hidden border border-slate-300">
+            <div id="inspector-progress-bar" class="h-full transition-all duration-500 bg-slate-100" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Stored Items List -->
+        <div class="mb-4">
+          <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2" id="inspector-items-count-heading">Stored Products (0)</h3>
+          <div id="inspector-items-list" class="space-y-2 max-h-[160px] overflow-y-auto pr-1">
+            <!-- Items rendered dynamically -->
+          </div>
+        </div>
+
+        <!-- Quick Actions (Modify Max Capacity or Clear Bin) -->
+        <div class="grid grid-cols-2 gap-2 mt-2 pt-3 border-t border-slate-100">
+          <div>
+            <label class="text-[10px] text-slate-400 font-bold block mb-1">Max Capacity (m³)</label>
+            <input
+              type="number"
+              id="input-bin-capacity"
+              min="1"
+              value="100"
+              class="w-full px-2.5 py-1 text-xs border border-slate-200 rounded-lg outline-none focus:ring-1 focus:ring-indigo-500"
+            />
+          </div>
+          <div class="flex flex-col justify-end">
+            <button
+              id="btn-clear-bin"
+              class="w-full bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-600 disabled:opacity-50 disabled:hover:bg-slate-100 disabled:hover:text-slate-600 border border-slate-200 py-1.5 rounded-lg text-xs font-bold transition-all"
+            >
+              Clear All Items
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SECTION 2: Putaway Intake Workspace -->
+      <div class="bg-slate-900 text-white p-6 rounded-2xl border border-slate-800 shadow-xl relative overflow-hidden">
+        <div class="absolute right-0 top-0 w-32 h-32 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
+
+        <div class="flex items-center gap-2 mb-4">
+          <div class="p-1.5 bg-indigo-500 rounded-lg">
+            <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+            </svg>
+          </div>
+          <h2 class="text-base font-bold" id="putaway-title">Putaway Workspace (Level 1)</h2>
+        </div>
+
+        <form id="putaway-form" class="space-y-3.5">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-400 mb-1">Target Bin ID</label>
+              <select
+                id="putaway-bin-select"
+                class="w-full bg-slate-800 text-white text-xs border border-slate-700 rounded-xl px-3 py-2.5 focus:ring-2 focus:ring-indigo-500 outline-none"
+              >
+                <!-- Dynamically populated dropdown -->
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-bold text-slate-400 mb-1">Product SKU</label>
+              <input
+                type="text"
+                id="putaway-sku"
+                required
+                placeholder="e.g. SKU-1234"
+                class="w-full bg-slate-800 text-white text-xs border border-slate-700 rounded-xl px-3 py-2.5 focus:ring-2 focus:ring-indigo-500 outline-none uppercase placeholder-slate-600"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold text-slate-400 mb-1">Product Name</label>
+            <input
+              type="text"
+              id="putaway-name"
+              required
+              placeholder="Enter descriptive product title"
+              class="w-full bg-slate-800 text-white text-xs border border-slate-700 rounded-xl px-3 py-2.5 focus:ring-2 focus:ring-indigo-500 outline-none placeholder-slate-600"
+            />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-bold text-slate-400 mb-1">Qty of Boxes</label>
+              <input
+                type="number"
+                id="putaway-qty"
+                min="1"
+                value="1"
+                required
+                class="w-full bg-slate-800 text-white text-xs border border-slate-700 rounded-xl px-3 py-2.5 focus:ring-2 focus:ring-indigo-500 outline-none"
+              />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-slate-400 mb-1">Vol / Box (m³)</label>
+              <input
+                type="number"
+                id="putaway-vol"
+                step="0.1"
+                min="0.1"
+                value="5"
+                required
+                class="w-full bg-slate-800 text-white text-xs border border-slate-700 rounded-xl px-3 py-2.5 focus:ring-2 focus:ring-indigo-500 outline-none"
+              />
+            </div>
+          </div>
+
+          <div class="bg-slate-800/80 p-3 rounded-xl border border-slate-700/60 text-[11px] text-slate-300 flex justify-between items-center">
+            <span>Total space demand:</span>
+            <span class="font-extrabold text-indigo-400 text-xs" id="putaway-demand-summary">5.0 m³</span>
+          </div>
+
+          <button
+            type="submit"
+            id="putaway-submit-btn"
+            class="w-full bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-extrabold text-xs py-3 rounded-xl transition-all shadow-lg shadow-indigo-900/30 flex items-center justify-center gap-2"
+          >
+            Putaway to L1-A-01
+          </button>
+        </form>
+      </div>
+
+      <!-- SECTION 3: Detailed Utilization Insights -->
+      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col gap-3">
+        <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider" id="distribution-heading">Level 1 Capacity Distribution</h3>
+        
+        <div class="space-y-2" id="distribution-breakdown-list">
+          <!-- Dynamically populated distribution metrics -->
+        </div>
+        
+        <div class="pt-2 border-t border-slate-100 text-[11px] text-slate-400" id="distribution-footer-text">
+          Level 1 occupied space is <strong class="text-slate-800">0 m³</strong> of <strong class="text-slate-800">0 m³</strong>.
+        </div>
+      </div>
+      
+    </section>
+  </main>
+
+  <!-- Notification Toast Container -->
+  <div id="toast-container" class="fixed bottom-6 right-6 z-50 pointer-events-none transition-all duration-300"></div>
+
+  <!-- Footer bar -->
+  <footer class="bg-slate-900 text-slate-400 border-t border-slate-800 text-center py-4 text-xs mt-auto">
+    &copy; 2026 Shipia SaaS Inc. &bull; Secure Multi-Floor Real-time Cloud Warehouse Layout Mapper. All Rights Reserved.
+  </footer>
+
+  <script>
+    // Global State
+    const floors = [5, 4, 3, 2, 1];
+    let activeFloor = 1;
+    let selectedBinId = 'A-01';
+    let filterSearch = '';
+    let filterUtil = 'all'; // all, empty, low, medium, high, critical, full
+
+    let binsByFloor = {};
+
+    const sampleProducts = [
+      { name: 'Ergonomic Chair Pro', sku: 'FUR-CH-09', volume: 15 },
+      { name: 'Ultra-Wide Monitor 34"', sku: 'TEC-MO-34', volume: 10 },
+      { name: 'Smart LED Desk Lamp', sku: 'TEC-LA-02', volume: 4 },
+      { name: 'Premium Mechanical Keyboard', sku: 'TEC-KB-88', volume: 2 },
+      { name: 'Heavy Duty Storage Rack Set', sku: 'IND-RA-11', volume: 30 },
+      { name: 'Eco-friendly Cardboard Boxes', sku: 'PKG-BX-04', volume: 1 }
+    ];
+
+    function generateInitialBins(floorNum) {
+      const binsList = [];
+      const rows = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+
+      rows.forEach((row, rowIndex) => {
+        for (let col = 1; col <= 10; col++) {
+          const id = `${row}-${col.toString().padStart(2, '0')}`;
+          const maxVolume = 100;
+          let items = [];
+
+          const seed = (rowIndex * 10 + col) + (floorNum * 7);
+          const floorMultiplier = Math.max(0.2, (6 - floorNum) / 5); 
+          const probabilityMod = seed % 10;
+
+          if (probabilityMod < 3 * floorMultiplier) {
+            const p = sampleProducts[seed % sampleProducts.length];
+            const qty = Math.floor(Math.random() * 2) + 1;
+            items.push({
+              id: `${id}-item-1`,
+              productName: p.name,
+              sku: p.sku,
+              quantity: qty,
+              unitVolume: p.volume,
+              totalVolume: p.volume * qty
+            });
+          } else if (probabilityMod >= 3 && probabilityMod < 5 * floorMultiplier) {
+            const p = sampleProducts[(seed + 1) % sampleProducts.length];
+            const qty = Math.floor(Math.random() * 2) + 2;
+            items.push({
+              id: `${id}-item-1`,
+              productName: p.name,
+              sku: p.sku,
+              quantity: qty,
+              unitVolume: p.volume,
+              totalVolume: p.volume * qty
+            });
+          } else if (probabilityMod >= 5 && probabilityMod < 7 * floorMultiplier) {
+            const p1 = sampleProducts[(seed + 2) % sampleProducts.length];
+            const p2 = sampleProducts[(seed + 3) % sampleProducts.length];
+            items.push(
+              { id: `${id}-item-1`, productName: p1.name, sku: p1.sku, quantity: 2, unitVolume: p1.volume, totalVolume: p1.volume * 2 },
+              { id: `${id}-item-2`, productName: p2.name, sku: p2.sku, quantity: 1, unitVolume: p2.volume, totalVolume: p2.volume * 1 }
+            );
+          } else if (probabilityMod >= 7 && probabilityMod < 8.5 * floorMultiplier) {
+            const p = sampleProducts[4];
+            items.push({
+              id: `${id}-item-1`,
+              productName: p.name,
+              sku: p.sku,
+              quantity: 2,
+              unitVolume: p.volume,
+              totalVolume: p.volume * 2
+            });
+          } else if (probabilityMod >= 8.5 && probabilityMod < 9.5 * floorMultiplier) {
+            items.push({
+              id: `${id}-item-1`,
+              productName: 'Heavy Duty Storage Rack Set',
+              sku: 'IND-RA-11',
+              quantity: 3,
+              unitVolume: 30,
+              totalVolume: 90
+            });
+            items.push({
+              id: `${id}-item-2`,
+              productName: 'Accessory pack',
+              sku: 'ACC-PK-01',
+              quantity: 5,
+              unitVolume: 2,
+              totalVolume: 10
+            });
+          }
+
+          const currentVolume = items.reduce((acc, curr) => acc + curr.totalVolume, 0);
+
+          binsList.push({
+            id,
+            row,
+            col,
+            maxVolume,
+            currentVolume,
+            items
+          });
+        }
+      });
+      return binsList;
+    }
+
+    function initWarehouseData() {
+      floors.forEach(f => {
+        binsByFloor[f] = generateInitialBins(f);
+      });
+    }
+
+    function getUtilThreshold(pct) {
+      if (pct === 0) return { label: 'Empty', color: 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700', badge: 'bg-slate-100 text-slate-800 border-slate-200' };
+      if (pct > 0 && pct <= 30) return { label: '0-30% (Low)', color: 'bg-emerald-500 hover:bg-emerald-600 text-white border-emerald-600', badge: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
+      if (pct > 30 && pct <= 50) return { label: '30-50% (Medium)', color: 'bg-yellow-400 hover:bg-yellow-500 text-slate-900 border-yellow-500', badge: 'bg-yellow-100 text-yellow-800 border-yellow-200' };
+      if (pct > 50 && pct <= 70) return { label: '50-70% (High)', color: 'bg-orange-500 hover:bg-orange-600 text-white border-orange-600', badge: 'bg-orange-100 text-orange-800 border-orange-200' };
+      if (pct > 70 && pct < 100) return { label: '70-90% (Critical)', color: 'bg-red-500 hover:bg-red-600 text-white border-red-600', badge: 'bg-red-100 text-red-800 border-red-200' };
+      return { label: '100% (Full)', color: 'bg-purple-600 hover:bg-purple-700 text-white border-purple-700 pulse-glow', badge: 'bg-purple-100 text-purple-800 border-purple-200' };
+    }
+
+    function calculateFloorStats(floorNum) {
+      const bins = binsByFloor[floorNum] || [];
+      let totalMax = 0;
+      let totalUsed = 0;
+      let categoryCounts = { empty: 0, low: 0, medium: 0, high: 0, critical: 0, full: 0 };
+      let totalItemsCount = 0;
+
+      bins.forEach(b => {
+        totalMax += b.maxVolume;
+        totalUsed += b.currentVolume;
+        totalItemsCount += b.items.reduce((acc, cur) => acc + cur.quantity, 0);
+
+        const pct = (b.currentVolume / b.maxVolume) * 100;
+        if (pct === 0) categoryCounts.empty++;
+        else if (pct <= 30) categoryCounts.low++;
+        else if (pct <= 50) categoryCounts.medium++;
+        else if (pct <= 70) categoryCounts.high++;
+        else if (pct < 100) categoryCounts.critical++;
+        else categoryCounts.full++;
+      });
+
+      const globalPct = totalMax > 0 ? ((totalUsed / totalMax) * 100).toFixed(1) : '0.0';
+
+      return {
+        globalPct,
+        totalMax,
+        totalUsed,
+        totalItemsCount,
+        categoryCounts
+      };
+    }
+
+    function showAlert(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      
+      const isError = type === 'error';
+      toast.className = `p-4 rounded-xl shadow-2xl flex items-center gap-3 border pointer-events-auto transform transition-all duration-300 translate-y-2 opacity-0 mb-2 ${
+        isError ? 'bg-red-50 text-red-800 border-red-200' : 'bg-emerald-50 text-emerald-800 border-emerald-200'
+      }`;
+
+      toast.innerHTML = `
+        ${isError ? 
+          `<svg class="w-5 h-5 text-red-600 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" /></svg>` :
+          `<svg class="w-5 h-5 text-emerald-600 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" /></svg>`
+        }
+        <span class="font-semibold text-sm">${message}</span>
+      `;
+
+      container.appendChild(toast);
+      
+      // Animate in
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 4000);
+    }
+
+    function render() {
+      const activeBins = binsByFloor[activeFloor] || [];
+      const stats = calculateFloorStats(activeFloor);
+
+      // Header Updates
+      document.getElementById('header-level-title').innerText = `Level ${activeFloor} Util`;
+      document.getElementById('header-level-util').innerText = `${stats.globalPct}%`;
+      document.getElementById('header-level-items').innerText = `${stats.totalItemsCount} units`;
+
+      // Legend Filters Render
+      const legendContainer = document.getElementById('legend-filters-container');
+      const filterCategories = [
+        { key: 'empty', label: 'Empty', color: 'bg-slate-200', count: stats.categoryCounts.empty, activeClass: 'border-slate-800 bg-slate-50 ring-2 ring-slate-200' },
+        { key: 'low', label: '0 - 30%', color: 'bg-emerald-500', count: stats.categoryCounts.low, activeClass: 'border-emerald-500 bg-emerald-50/40 ring-2 ring-emerald-200' },
+        { key: 'medium', label: '30 - 50%', color: 'bg-yellow-400', count: stats.categoryCounts.medium, activeClass: 'border-yellow-400 bg-yellow-50/40 ring-2 ring-yellow-200' },
+        { key: 'high', label: '50 - 70%', color: 'bg-orange-500', count: stats.categoryCounts.high, activeClass: 'border-orange-500 bg-orange-50/40 ring-2 ring-orange-200' },
+        { key: 'critical', label: '70 - 90%', color: 'bg-red-500', count: stats.categoryCounts.critical, activeClass: 'border-red-500 bg-red-50/40 ring-2 ring-red-200' },
+        { key: 'full', label: '100% (Full)', color: 'bg-purple-600', count: stats.categoryCounts.full, activeClass: 'border-purple-600 bg-purple-50/40 ring-2 ring-purple-200' },
+      ];
+
+      legendContainer.innerHTML = filterCategories.map(cat => `
+        <div 
+          onclick="setFilterUtil('${cat.key}')"
+          class="p-2.5 rounded-xl border text-center cursor-pointer transition-all ${filterUtil === cat.key ? cat.activeClass : 'border-slate-200 bg-white hover:bg-slate-50'}"
+        >
+          <div class="w-full h-2 ${cat.color} rounded-full mb-1"></div>
+          <div class="text-xs font-bold text-slate-800">${cat.label}</div>
+          <div class="text-[10px] text-slate-400 font-semibold uppercase">${cat.count} Bins</div>
+        </div>
+      `).join('');
+
+      // Filter Banner
+      const filterBanner = document.getElementById('active-filter-banner');
+      if (filterUtil !== 'all') {
+        filterBanner.classList.remove('hidden');
+        filterBanner.classList.add('flex');
+        document.getElementById('active-filter-text').innerText = `Active Filter: Showing only ${filterUtil.toUpperCase()} bins.`;
+      } else {
+        filterBanner.classList.add('hidden');
+        filterBanner.classList.remove('flex');
+      }
+
+      // Layout Plan Title
+      document.getElementById('layout-level-badge').innerText = `Level ${activeFloor}`;
+
+      // Elevator Controls Render
+      const elevatorContainer = document.getElementById('elevator-container');
+      elevatorContainer.innerHTML = floors.map(floorNum => {
+        const isActive = activeFloor === floorNum;
+        const fStats = calculateFloorStats(floorNum);
+        const floorRate = Math.round(parseFloat(fStats.globalPct));
+
+        let floorStatusColor = "bg-emerald-500";
+        if (floorRate > 30 && floorRate <= 50) floorStatusColor = "bg-yellow-400";
+        if (floorRate > 50 && floorRate <= 70) floorStatusColor = "bg-orange-500";
+        if (floorRate > 70 && floorRate < 100) floorStatusColor = "bg-red-500";
+        if (floorRate >= 100) floorStatusColor = "bg-purple-600";
+
+        return `
+          <button
+            onclick="setActiveFloor(${floorNum})"
+            class="group relative flex flex-col items-center justify-center py-2.5 rounded-xl border text-center transition-all ${
+              isActive
+                ? 'bg-indigo-600 border-indigo-600 text-white shadow-md shadow-indigo-100 scale-105 z-10'
+                : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-700'
+            }"
+          >
+            <span class="text-[10px] font-semibold uppercase tracking-tight">Lvl</span>
+            <span class="text-lg font-black leading-none">${floorNum}</span>
+            <div class="mt-1.5 flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full ${floorStatusColor}"></span>
+              <span class="text-[9px] font-extrabold ${isActive ? 'text-indigo-200' : 'text-slate-500'}">
+                ${floorRate}%
+              </span>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      // Matrix Grid Render
+      const gridContainer = document.getElementById('matrix-grid-container');
+      const rows = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+      
+      let gridHtml = `
+        <div class="grid grid-cols-11 mb-2 text-center">
+          <div class="text-xs font-bold text-slate-400 flex items-center justify-center">R / C</div>
+          ${Array.from({ length: 10 }).map((_, i) => `
+            <div class="text-xs font-black text-slate-500">${String(i + 1).padStart(2, '0')}</div>
+          `).join('')}
+        </div>
+      `;
+
+      rows.forEach(rowLetter => {
+        gridHtml += `<div class="grid grid-cols-11 gap-1.5 items-center mb-1.5">`;
+        gridHtml += `<div class="text-xs font-black text-slate-500 text-center">${rowLetter}</div>`;
+
+        for (let col = 1; col <= 10; col++) {
+          const binId = `${rowLetter}-${col.toString().padStart(2, '0')}`;
+          const bin = activeBins.find(b => b.id === binId);
+          const pct = bin ? (bin.currentVolume / bin.maxVolume) * 100 : 0;
+
+          // Filter matching logic
+          let matchUtil = true;
+          if (filterUtil === 'low') matchUtil = pct > 0 && pct <= 30;
+          else if (filterUtil === 'medium') matchUtil = pct > 30 && pct <= 50;
+          else if (filterUtil === 'high') matchUtil = pct > 50 && pct <= 70;
+          else if (filterUtil === 'critical') matchUtil = pct > 70 && pct < 100;
+          else if (filterUtil === 'full') matchUtil = pct >= 100;
+          else if (filterUtil === 'empty') matchUtil = pct === 0;
+
+          let matchSearch = true;
+          if (filterSearch.trim() !== '' && bin) {
+            const query = filterSearch.toLowerCase();
+            const matchesBinId = bin.id.toLowerCase().includes(query);
+            const matchesProduct = bin.items.some(
+              item => item.productName.toLowerCase().includes(query) || item.sku.toLowerCase().includes(query)
+            );
+            matchSearch = matchesBinId || matchesProduct;
+          }
+
+          const isMatched = matchUtil && matchSearch;
+          const colorMeta = getUtilThreshold(pct);
+          const isSelected = selectedBinId === binId;
+
+          gridHtml += `
+            <div
+              onclick="selectBin('${binId}')"
+              class="aspect-square rounded-lg border flex flex-col justify-between p-1 transition-all cursor-pointer relative ${colorMeta.color} ${
+                isSelected ? 'ring-4 ring-indigo-500 scale-105 z-10 border-indigo-500 shadow-lg shadow-indigo-100' : ''
+              } ${!isMatched ? 'opacity-20 hover:opacity-100' : 'opacity-100'}"
+            >
+              <span class="text-[8px] font-black tracking-tighter opacity-80 text-left">${binId}</span>
+              <span class="text-[10px] font-bold text-right leading-none">${Math.round(pct)}%</span>
+            </div>
+          `;
+        }
+
+        gridHtml += `</div>`;
+      });
+
+      gridContainer.innerHTML = gridHtml;
+
+      // Selected Bin Inspector Render
+      const activeSelectedBin = activeBins.find(b => b.id === selectedBinId) || activeBins[0] || { id: 'A-01', currentVolume: 0, maxVolume: 100, items: [] };
+      const selectedPct = (activeSelectedBin.currentVolume / activeSelectedBin.maxVolume) * 100;
+      const selectedMeta = getUtilThreshold(selectedPct);
+
+      document.getElementById('inspector-bin-title').innerText = `Bin L${activeFloor}-${activeSelectedBin.id}`;
+      const badgeElem = document.getElementById('inspector-badge');
+      badgeElem.className = `text-xs px-2.5 py-1 rounded-full font-bold border ${selectedMeta.badge}`;
+      badgeElem.innerText = selectedMeta.label;
+
+      document.getElementById('inspector-capacity-text').innerText = `${activeSelectedBin.currentVolume} / ${activeSelectedBin.maxVolume} m³ (${Math.round(selectedPct)}%)`;
+      
+      const progressBar = document.getElementById('inspector-progress-bar');
+      progressBar.className = `h-full transition-all duration-500 ${selectedMeta.color.split(' ')[0]}`;
+      progressBar.style.width = `${Math.min(selectedPct, 100)}%`;
+
+      document.getElementById('inspector-items-count-heading').innerText = `Stored Products (${activeSelectedBin.items.length})`;
+
+      const itemsListContainer = document.getElementById('inspector-items-list');
+      if (activeSelectedBin.items.length === 0) {
+        itemsListContainer.innerHTML = `
+          <div class="border border-dashed border-slate-200 py-6 px-4 rounded-xl text-center text-slate-400 text-xs">
+            This bin is empty on Floor ${activeFloor}. Put away products below to occupy space.
+          </div>
+        `;
+      } else {
+        itemsListContainer.innerHTML = activeSelectedBin.items.map(item => `
+          <div class="flex justify-between items-center p-2.5 bg-slate-50 hover:bg-slate-100 border border-slate-150 rounded-xl transition-all">
+            <div>
+              <div class="text-xs font-bold text-slate-900">${item.productName}</div>
+              <div class="text-[10px] text-slate-500 font-mono">SKU: ${item.sku} &bull; Qty: ${item.quantity} (${item.totalVolume} m³)</div>
+            </div>
+            <button
+              onclick="removeItem('${activeSelectedBin.id}', '${item.id}')"
+              class="text-slate-400 hover:text-rose-600 p-1 rounded-md hover:bg-rose-50 transition-colors"
+              title="Remove product"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+            </button>
+          </div>
+        `).join('');
+      }
+
+      document.getElementById('input-bin-capacity').value = activeSelectedBin.maxVolume;
+      const btnClearBin = document.getElementById('btn-clear-bin');
+      btnClearBin.disabled = activeSelectedBin.items.length === 0;
+
+      // Putaway Form Updates
+      document.getElementById('putaway-title').innerText = `Putaway Workspace (Level ${activeFloor})`;
+      const putawaySelect = document.getElementById('putaway-bin-select');
+      
+      const currentPutawayVal = putawaySelect.value || selectedBinId;
+      putawaySelect.innerHTML = activeBins.map(b => `
+        <option value="${b.id}" ${b.id === selectedBinId ? 'selected' : ''}>
+          ${b.id} (${Math.round((b.currentVolume / b.maxVolume) * 100)}% filled)
+        </option>
+      `).join('');
+
+      document.getElementById('putaway-submit-btn').innerText = `Putaway to L${activeFloor}-${currentPutawayVal}`;
+
+      // Distribution Breakdown Render
+      document.getElementById('distribution-heading').innerText = `Level ${activeFloor} Capacity Distribution`;
+      document.getElementById('distribution-breakdown-list').innerHTML = `
+        <div class="flex justify-between items-center text-xs text-slate-600">
+          <span class="flex items-center gap-1.5 font-bold"><span class="w-2.5 h-2.5 rounded-full bg-slate-200"></span> Empty Bins</span>
+          <span class="font-semibold text-slate-900">${stats.categoryCounts.empty} bins</span>
+        </div>
+        <div class="flex justify-between items-center text-xs text-slate-600">
+          <span class="flex items-center gap-1.5 font-bold"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> 0 - 30% Low</span>
+          <span class="font-semibold text-slate-900">${stats.categoryCounts.low} bins</span>
+        </div>
+        <div class="flex justify-between items-center text-xs text-slate-600">
+          <span class="flex items-center gap-1.5 font-bold"><span class="w-2.5 h-2.5 rounded-full bg-yellow-400"></span> 30 - 50% Medium</span>
+          <span class="font-semibold text-slate-900">${stats.categoryCounts.medium} bins</span>
+        </div>
+        <div class="flex justify-between items-center text-xs text-slate-600">
+          <span class="flex items-center gap-1.5 font-bold"><span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span> 50 - 70% High</span>
+          <span class="font-semibold text-slate-900">${stats.categoryCounts.high} bins</span>
+        </div>
+        <div class="flex justify-between items-center text-xs text-slate-600">
+          <span class="flex items-center gap-1.5 font-bold"><span class="w-2.5 h-2.5 rounded-full bg-red-500"></span> 70 - 90% Critical</span>
+          <span class="font-semibold text-slate-900">${stats.categoryCounts.critical} bins</span>
+        </div>
+        <div class="flex justify-between items-center text-xs text-slate-600">
+          <span class="flex items-center gap-1.5 font-bold"><span class="w-2.5 h-2.5 rounded-full bg-purple-600"></span> 100% Full</span>
+          <span class="font-semibold text-slate-900">${stats.categoryCounts.full} bins</span>
+        </div>
+      `;
+
+      document.getElementById('distribution-footer-text').innerHTML = `
+        Level ${activeFloor} occupied space is <strong class="text-slate-800">${stats.totalUsed} m³</strong> of <strong class="text-slate-800">${stats.totalMax} m³</strong>.
+      `;
+    }
+
+    // User Action Functions
+    function setActiveFloor(f) {
+      activeFloor = f;
+      render();
+    }
+
+    function selectBin(binId) {
+      selectedBinId = binId;
+      render();
+    }
+
+    function setFilterUtil(util) {
+      if (filterUtil === util) {
+        filterUtil = 'all';
+      } else {
+        filterUtil = util;
+      }
+      render();
+    }
+
+    function removeItem(binId, itemId) {
+      binsByFloor[activeFloor] = binsByFloor[activeFloor].map(b => {
+        if (b.id === binId) {
+          const filteredItems = b.items.filter(item => item.id !== itemId);
+          const newVolume = filteredItems.reduce((acc, curr) => acc + curr.totalVolume, 0);
+          return { ...b, currentVolume: newVolume, items: filteredItems };
+        }
+        return b;
+      });
+      showAlert(`Removed item from Bin ${binId} on Level ${activeFloor}.`);
+      render();
+    }
+
+    // Initialize Event Listeners
+    document.addEventListener('DOMContentLoaded', () => {
+      initWarehouseData();
+
+      // Regenerate Button
+      document.getElementById('btn-regenerate').addEventListener('click', () => {
+        initWarehouseData();
+        showAlert("All floor layouts reset successfully with randomized sample data.");
+        render();
+      });
+
+      // Clear Filter Button
+      document.getElementById('btn-clear-filter').addEventListener('click', () => {
+        filterUtil = 'all';
+        render();
+      });
+
+      // Search Input
+      const searchInput = document.getElementById('search-input');
+      const btnClearSearch = document.getElementById('btn-clear-search');
+
+      searchInput.addEventListener('input', (e) => {
+        filterSearch = e.target.value;
+        if (filterSearch) {
+          btnClearSearch.classList.remove('hidden');
+        } else {
+          btnClearSearch.classList.add('hidden');
+        }
+        render();
+      });
+
+      btnClearSearch.addEventListener('click', () => {
+        filterSearch = '';
+        searchInput.value = '';
+        btnClearSearch.classList.add('hidden');
+        render();
+      });
+
+      // Clear Bin Button
+      document.getElementById('btn-clear-bin').addEventListener('click', () => {
+        binsByFloor[activeFloor] = binsByFloor[activeFloor].map(b => {
+          if (b.id === selectedBinId) {
+            return { ...b, currentVolume: 0, items: [] };
+          }
+          return b;
+        });
+        showAlert(`Fully cleared Bin ${selectedBinId} on Level ${activeFloor}.`);
+        render();
+      });
+
+      // Capacity Input Change
+      document.getElementById('input-bin-capacity').addEventListener('change', (e) => {
+        const parsedCap = parseFloat(e.target.value);
+        if (isNaN(parsedCap) || parsedCap <= 0) {
+          showAlert("Invalid capacity limit entered.", "error");
+          return;
+        }
+        binsByFloor[activeFloor] = binsByFloor[activeFloor].map(b => {
+          if (b.id === selectedBinId) {
+            return { ...b, maxVolume: parsedCap };
+          }
+          return b;
+        });
+        showAlert(`Updated Bin ${selectedBinId} max capacity to ${parsedCap} units.`);
+        render();
+      });
+
+      // Putaway Form Calculation Updates
+      const qtyInput = document.getElementById('putaway-qty');
+      const volInput = document.getElementById('putaway-vol');
+      const demandSummary = document.getElementById('putaway-demand-summary');
+
+      function updateDemandSummary() {
+        const q = parseInt(qtyInput.value) || 0;
+        const v = parseFloat(volInput.value) || 0;
+        demandSummary.innerText = `${(q * v).toFixed(1)} m³`;
+      }
+
+      qtyInput.addEventListener('input', updateDemandSummary);
+      volInput.addEventListener('input', updateDemandSummary);
+
+      document.getElementById('putaway-bin-select').addEventListener('change', (e) => {
+        selectedBinId = e.target.value;
+        render();
+      });
+
+      // Putaway Form Submit
+      document.getElementById('putaway-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const targetBinId = document.getElementById('putaway-bin-select').value;
+        const sku = document.getElementById('putaway-sku').value.trim().toUpperCase();
+        const name = document.getElementById('putaway-name').value.trim();
+        const qty = parseInt(qtyInput.value) || 1;
+        const unitVol = parseFloat(volInput.value) || 1;
+
+        if (!name || !sku) {
+          showAlert('Please enter both Product Name and SKU.', 'error');
+          return;
+        }
+
+        const currentBins = binsByFloor[activeFloor];
+        const targetBin = currentBins.find(b => b.id === targetBinId);
+
+        if (!targetBin) {
+          showAlert(`Bin ${targetBinId} does not exist on Floor ${activeFloor}.`, 'error');
+          return;
+        }
+
+        const itemTotalVolume = qty * unitVol;
+        const prospectiveVolume = targetBin.currentVolume + itemTotalVolume;
+
+        if (prospectiveVolume > targetBin.maxVolume) {
+          showAlert(`Over-capacity Alert! Adding this product exceeds Bin ${targetBinId}'s maximum capacity of ${targetBin.maxVolume} units. (Required: ${prospectiveVolume} units).`, 'error');
+          return;
+        }
+
+        // Add Product
+        const newItem = {
+          id: `${targetBinId}-item-${Date.now()}`,
+          productName: name,
+          sku: sku,
+          quantity: qty,
+          unitVolume: unitVol,
+          totalVolume: itemTotalVolume
+        };
+
+        binsByFloor[activeFloor] = currentBins.map(b => {
+          if (b.id === targetBinId) {
+            return {
+              ...b,
+              currentVolume: b.currentVolume + itemTotalVolume,
+              items: [...b.items, newItem]
+            };
+          }
+          return b;
+        });
+
+        showAlert(`Successfully put away ${qty}x "${name}" into Level ${activeFloor}, Bin ${targetBinId}.`);
+        
+        // Reset Form
+        qtyInput.value = 1;
+        updateDemandSummary();
+        render();
+      });
+
+      // Initial Render
+      render();
+    });
+  </script>
+</body>
+</html>
